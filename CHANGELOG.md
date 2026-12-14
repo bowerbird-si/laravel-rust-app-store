@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-14
+
 ### Added
 
 - `AppStoreVerifier` and `AppStoreVerifierBuilder` with bundled Apple Root CA - G3 (`APPLE_ROOT_CA_G3_DER`), full three-certificate `x5c` X.509 v3 profile and RFC 5280 chain verification (`rustls-webpki`), raw 64-byte ES256 JWS signature verification (`aws-lc-rs`), and strict `bundleId`, `environment`, and `appAppleId` claim checks with zero unverified decode fallback.
