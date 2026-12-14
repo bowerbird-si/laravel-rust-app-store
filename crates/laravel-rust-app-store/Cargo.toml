@@ -1,0 +1,20 @@
+[package]
+name = "laravel-rust-app-store"
+description = "Apple StoreKit 2 JWS and App Store Server Notifications V2 cryptographic verifier with x5c Apple Root CA - G3 chain validation for Laravel for Rust. Community package, not affiliated with Laravel."
+documentation = "https://docs.rs/laravel-rust-app-store"
+readme = "README.md"
+keywords = ["laravel", "app-store"]
+categories = ["web-programming"]
+include = ["src/**", "examples/**", "README.md", "LICENSE", "Cargo.toml"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
