@@ -1,0 +1,36 @@
+[package]
+name = "laravel-rust-app-store-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+base64 = "0.22"
+laravel-rust-app-store = { path = "../crates/laravel-rust-app-store", default-features = false }
+libfuzzer-sys = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[[bin]]
+name = "verify_jws_and_x5c"
+path = "fuzz_targets/verify_jws_and_x5c.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "verify_notification"
+path = "fuzz_targets/verify_notification.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "product_tier_map"
+path = "fuzz_targets/product_tier_map.rs"
+test = false
+doc = false
+bench = false

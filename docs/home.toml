@@ -1,0 +1,66 @@
+tagline = "Cryptographic StoreKit 2 JWS and App Store Server Notifications V2 verifier for Laravel for Rust."
+lead = "Authenticates Apple x5c certificate chains against pinned Apple Root CA - G3 and verifies ES256 signatures before decoding any StoreKit 2 transaction, renewal info, or Server Notification V2."
+install = "cargo add laravel-rust-app-store"
+
+[[feature]]
+title = "Pinned Apple Root CA - G3"
+text = "Validates three-certificate x5c chains, Apple marker OIDs, certificate constraints, and RFC 5280 paths with rustls-webpki before trusting any leaf key."
+
+[[feature]]
+title = "Verify-Before-Decode ES256"
+text = "Checks raw 64-byte IEEE P1363 ES256 signatures via aws-lc-rs and automatically verifies nested signedTransactionInfo and signedRenewalInfo payloads with zero unverified decode fallback."
+
+[[feature]]
+title = "Laravel 0.3 Route Middleware"
+text = "VerifyAppStoreNotification bounds streamed JSON request bodies incrementally, rejects tampered or mismatched deliveries before your handler runs, and attaches VerifiedNotification to request extensions."
+
+[[feature]]
+title = "Caller-Owned Entitlement Tiers"
+text = "ProductTierMap maps verified product IDs to your own tier names while enforcing revocation and expiry timestamps with no hardcoded application plans."
+
+[[example]]
+title = "Authenticate App Store Notifications in Laravel"
+text = "Wire VerifyAppStoreNotification on a route and read the cryptographically verified notification and nested transaction in your handler."
+lang = "rust"
+code = """
+use laravel::{
+    Application,
+    http::{Request, StatusCode, middleware::SpoofMethods},
+};
+use laravel_rust_app_store::{
+    AppStoreEnvironment, AppStoreVerifier, VerifyAppStoreNotification, verified_notification,
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let verifier = AppStoreVerifier::builder(
+        AppStoreEnvironment::Production,
+        std::env::var("APP_STORE_BUNDLE_ID")?,
+    )
+    .with_app_apple_id(std::env::var("APP_STORE_APPLE_ID")?.parse()?)
+    .build()?;
+
+    let _app = Application::configure()
+        .with_middleware(|middleware, _| {
+            middleware.remove::<SpoofMethods>();
+        })
+        .with_routing(move |routing, _| {
+            routing.routes(move |router| {
+                router
+                    .post("/app-store/notifications", receive)
+                    .middleware(VerifyAppStoreNotification::new(verifier));
+            });
+        })
+        .try_create()?;
+
+    Ok(())
+}
+
+async fn receive(request: Request) -> StatusCode {
+    if let Some(notification) = verified_notification(&request) {
+        println!("Verified {}", notification.payload.notification_uuid);
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::UNAUTHORIZED
+    }
+}
+"""

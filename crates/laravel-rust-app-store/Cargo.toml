@@ -5,7 +5,7 @@ documentation = "https://docs.rs/laravel-rust-app-store"
 readme = "README.md"
 keywords = ["laravel", "app-store"]
 categories = ["web-programming"]
-include = ["src/**", "examples/**", "README.md", "LICENSE", "Cargo.toml"]
+include = ["src/**", "examples/**", "certs/**", "README.md", "LICENSE", "NOTICE", "Cargo.toml"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,7 +14,24 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 
+[features]
+default = ["laravel"]
+laravel = ["dep:laravel-rust"]
+
 [dependencies]
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.22"
+laravel-rust = { version = "0.3", default-features = false, optional = true }
+rustls-pki-types = { version = "1", default-features = false, features = ["alloc"] }
+rustls-webpki = { version = "0.103", default-features = false, features = ["alloc", "aws-lc-rs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+thiserror = "2"
+x509-parser = "0.18"
+
+[[example]]
+name = "laravel_route"
+required-features = ["laravel"]
 
 [lints]
 workspace = true
