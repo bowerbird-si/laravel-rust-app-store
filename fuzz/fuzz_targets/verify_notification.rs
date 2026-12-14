@@ -1,5 +1,6 @@
 #![no_main]
 
+#[path = "../support/mod.rs"]
 mod support;
 
 use libfuzzer_sys::fuzz_target;

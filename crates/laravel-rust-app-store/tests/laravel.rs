@@ -9,20 +9,32 @@
 #[path = "../examples/support/mod.rs"]
 mod support;
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
+use std::{
+    pin::Pin,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    task::{Context, Poll},
 };
 
+use http_body::Frame;
 use laravel::{
     Application,
-    axum::body::{Bytes, to_bytes},
+    axum::{
+        body::{Body, Bytes, HttpBody, to_bytes},
+        http::{HeaderMap, HeaderValue},
+    },
     http::{Middleware, Next, Request, Response, StatusCode, Streamed, middleware::SpoofMethods},
     testing::{MakesHttpRequests, TestResponse},
 };
-use laravel_rust_app_store::{VerifyAppStoreNotification, verified_notification};
+use laravel_rust_app_store::{
+    AppStoreEnvironment, AppStoreVerifier, VerifyAppStoreNotification, verified_notification,
+};
 use serde_json::json;
-use support::{Chain, ChainConfig, NOW, PRODUCT, notification, renewal, tamper_signature, transaction};
+use support::{
+    BUNDLE, Chain, ChainConfig, NOW, PRODUCT, notification, renewal, tamper_signature, transaction,
+};
 
 const PATH: &str = "/app-store/notifications";
 
@@ -160,4 +172,136 @@ async fn rejects_stream_one_byte_over_cap() {
     let body = envelope(&notification_jws(&chain));
     let receiver = Receiver::new(&chain, body.len() - 1);
     receiver.rejects(body, StatusCode::PAYLOAD_TOO_LARGE).await;
+}
+
+#[derive(Clone, Copy)]
+enum FaultMode {
+    Trailer,
+    ReadError,
+}
+
+struct FaultBody {
+    data: Option<Bytes>,
+    fault: Option<FaultMode>,
+}
+
+impl HttpBody for FaultBody {
+    type Data = Bytes;
+    type Error = std::io::Error;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
+        if let Some(chunk) = self.data.take() {
+            return Poll::Ready(Some(Ok(Frame::data(chunk))));
+        }
+        match self.fault.take() {
+            Some(FaultMode::Trailer) => {
+                let mut trailers = HeaderMap::new();
+                trailers.insert("x-trailer", HeaderValue::from_static("1"));
+                Poll::Ready(Some(Ok(Frame::trailers(trailers))))
+            }
+            Some(FaultMode::ReadError) => {
+                Poll::Ready(Some(Err(std::io::Error::other("simulated body error"))))
+            }
+            None => Poll::Ready(None),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct InjectFaultBody(FaultMode);
+
+impl Middleware for InjectFaultBody {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let (parts, body) = request.into_http().into_parts();
+        let data = to_bytes(body, 64 * 1024).await.unwrap();
+        let fault_body = Body::new(FaultBody {
+            data: Some(data),
+            fault: Some(self.0),
+        });
+        let request = laravel::axum::http::Request::from_parts(parts, fault_body);
+        Ok(next.run(Request::from_http(request)).await)
+    }
+}
+
+#[laravel::test]
+async fn rejects_trailers_stream_errors_and_jws_limit_exceeded() {
+    let chain = Chain::new(ChainConfig::default()).unwrap();
+    let signed = notification_jws(&chain);
+    let body = envelope(&signed);
+
+    for fault in [FaultMode::Trailer, FaultMode::ReadError] {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let handler_calls = calls.clone();
+        let middleware = VerifyAppStoreNotification::new(chain.verifier().unwrap())
+            .with_max_body_bytes(64 * 1024)
+            .with_clock(|| NOW);
+        let app = Application::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_middleware(|middleware, _| {
+                middleware.remove::<SpoofMethods>();
+            })
+            .with_routing(move |routing, _| {
+                routing.routes(move |router| {
+                    let receive = move |_request: Request| {
+                        let handler_calls = handler_calls.clone();
+                        async move {
+                            handler_calls.fetch_add(1, Ordering::Relaxed);
+                            StatusCode::OK
+                        }
+                    };
+                    router
+                        .post(PATH, receive)
+                        .middleware(InjectFaultBody(fault))
+                        .middleware(middleware);
+                });
+            })
+            .create();
+
+        app.post(PATH)
+            .header("content-type", "application/json")
+            .body(body.clone())
+            .await
+            .assert_status(StatusCode::BAD_REQUEST);
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+    }
+
+    // Body fits within middleware body cap, but JWS exceeds verifier max_jws_bytes -> 413.
+    let small_jws_verifier = AppStoreVerifier::builder(AppStoreEnvironment::Sandbox, BUNDLE)
+        .with_root_certificates_der(vec![chain.root.clone()])
+        .with_max_jws_bytes(signed.len() - 1)
+        .build()
+        .unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let handler_calls = calls.clone();
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_middleware(|middleware, _| {
+            middleware.remove::<SpoofMethods>();
+        })
+        .with_routing(move |routing, _| {
+            routing.routes(move |router| {
+                let receive = move |_request: Request| {
+                    let handler_calls = handler_calls.clone();
+                    async move {
+                        handler_calls.fetch_add(1, Ordering::Relaxed);
+                        StatusCode::OK
+                    }
+                };
+                router.post(PATH, receive).middleware(
+                    VerifyAppStoreNotification::new(small_jws_verifier)
+                        .with_max_body_bytes(64 * 1024)
+                        .with_clock(|| NOW),
+                );
+            });
+        })
+        .create();
+    app.post(PATH)
+        .header("content-type", "application/json")
+        .body(body)
+        .await
+        .assert_status(StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
 }

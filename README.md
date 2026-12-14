@@ -86,7 +86,7 @@ laravel-rust-app-store = { version = "0.1", default-features = false }
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-21 tests · 4 fuzz targets (counted by `kit readme`)
+23 tests · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

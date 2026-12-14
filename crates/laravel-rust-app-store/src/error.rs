@@ -72,9 +72,12 @@ pub enum AppStoreError {
     /// The authenticated application identifier differs from the configured identifier.
     #[error("App Store application identifier mismatch")]
     AppAppleIdMismatch,
-    /// The notification lacks both identity-bearing containers.
+    /// The notification lacks any identity-bearing container (`data`, `summary`, `appData`, `externalPurchaseToken`, or `unclaimInfo`).
     #[error("missing App Store notification identity")]
     MissingNotificationIdentity,
+    /// The notification contains more than one mutually exclusive container.
+    #[error("multiple mutually exclusive App Store notification containers")]
+    MultipleNotificationContainers,
     /// The system time could not be represented as seconds since the Unix epoch.
     #[error("invalid system clock")]
     InvalidClock,

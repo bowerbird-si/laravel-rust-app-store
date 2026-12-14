@@ -10,8 +10,8 @@ use serde::{Deserialize, Deserializer, de::IgnoredAny};
 use serde_json::value::RawValue;
 
 use crate::{
-    APPLE_ROOT_CA_G3_DER, AppStoreEnvironment, AppStoreError, RenewalInfo, ServerNotificationV2Payload,
-    StoreKitTransaction, VerifiedNotification,
+    APPLE_ROOT_CA_G3_DER, AppStoreEnvironment, AppStoreError, AppTransaction, RenewalInfo,
+    ServerNotificationV2Payload, StoreKitTransaction, VerifiedNotification,
     certificate::{PinnedRoot, verify_chain},
 };
 
@@ -267,6 +267,42 @@ impl AppStoreVerifier {
         parse_payload(&payload)
     }
 
+    /// Verify and decode an app transaction using the current UTC time for certificate validation.
+    ///
+    /// ```
+    /// # use laravel_rust_app_store::{AppStoreError, AppStoreVerifier, AppTransaction};
+    /// fn app_tx(verifier: &AppStoreVerifier, jws: &str) -> Result<AppTransaction, AppStoreError> {
+    ///     verifier.verify_app_transaction(jws)
+    /// }
+    /// ```
+    pub fn verify_app_transaction(&self, jws: &str) -> Result<AppTransaction, AppStoreError> {
+        self.verify_app_transaction_at(jws, current_unix_secs()?)
+    }
+
+    /// Verify and decode an app transaction at a caller-supplied UTC Unix timestamp in seconds.
+    ///
+    /// ```
+    /// # use laravel_rust_app_store::{AppStoreError, AppStoreVerifier, AppTransaction};
+    /// fn app_tx(verifier: &AppStoreVerifier, jws: &str, received_at: u64) -> Result<AppTransaction, AppStoreError> {
+    ///     verifier.verify_app_transaction_at(jws, received_at)
+    /// }
+    /// ```
+    pub fn verify_app_transaction_at(
+        &self,
+        jws: &str,
+        unix_secs: u64,
+    ) -> Result<AppTransaction, AppStoreError> {
+        let payload = self.authenticate(jws, unix_secs)?;
+        let claims: AppTransactionClaims = parse_payload(&payload)?;
+        let identity = AppClaims {
+            bundle_id: claims.bundle_id,
+            environment: claims.receipt_type,
+            app_apple_id: claims.app_apple_id,
+        };
+        self.check_identity(&identity, true)?;
+        parse_payload(&payload)
+    }
+
     /// Verify a notification and all nested signed payloads using the current UTC time.
     ///
     /// ```
@@ -294,11 +330,35 @@ impl AppStoreVerifier {
     ) -> Result<VerifiedNotification, AppStoreError> {
         let bytes = self.authenticate(jws, unix_secs)?;
         let claims: NotificationClaims<'_> = parse_payload(&bytes)?;
-        if claims.data.is_none() && claims.summary.is_none() {
-            return Err(AppStoreError::MissingNotificationIdentity);
+        let standard_containers = [claims.data, claims.summary, claims.app_data, claims.unclaim_info];
+        let container_count = standard_containers.into_iter().filter(Option::is_some).count()
+            + usize::from(claims.external_purchase_token.is_some());
+        match container_count {
+            0 => return Err(AppStoreError::MissingNotificationIdentity),
+            1 => {}
+            _ => return Err(AppStoreError::MultipleNotificationContainers),
         }
-        for value in [claims.data, claims.summary].into_iter().flatten() {
-            let identity = parse_payload(value.get().as_bytes())?;
+        if let Some(value) = standard_containers.into_iter().flatten().next() {
+            let identity: AppClaims = parse_payload(value.get().as_bytes())?;
+            self.check_identity(&identity, true)?;
+        } else if let Some(value) = claims.external_purchase_token {
+            let token: ExternalPurchaseClaims = parse_payload(value.get().as_bytes())?;
+            let Some(purchase_id) = token.external_purchase_id.as_deref() else {
+                return Err(AppStoreError::InvalidPayload);
+            };
+            if purchase_id.is_empty() {
+                return Err(AppStoreError::InvalidPayload);
+            }
+            let environment = if purchase_id.starts_with("SANDBOX") {
+                "Sandbox"
+            } else {
+                "Production"
+            };
+            let identity = AppClaims {
+                bundle_id: token.bundle_id,
+                environment: Some(environment.to_owned()),
+                app_apple_id: token.app_apple_id,
+            };
             self.check_identity(&identity, true)?;
         }
         let payload: ServerNotificationV2Payload = parse_payload(&bytes)?;
@@ -311,10 +371,17 @@ impl AppStoreVerifier {
             .and_then(|data| data.signed_renewal_info.as_deref())
             .map(|jws| self.verify_renewal_info_at(jws, unix_secs))
             .transpose()?;
+        let app_transaction = payload
+            .app_data
+            .as_ref()
+            .and_then(|app_data| app_data.signed_app_transaction_info.as_deref())
+            .map(|jws| self.verify_app_transaction_at(jws, unix_secs))
+            .transpose()?;
         Ok(VerifiedNotification {
             payload,
             transaction,
             renewal_info,
+            app_transaction,
         })
     }
 
@@ -417,16 +484,39 @@ struct AppClaims {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AppTransactionClaims {
+    bundle_id: Option<String>,
+    receipt_type: Option<String>,
+    app_apple_id: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExternalPurchaseClaims {
+    external_purchase_id: Option<String>,
+    bundle_id: Option<String>,
+    app_apple_id: Option<i64>,
+}
+
+#[derive(Deserialize)]
 struct RenewalClaims {
     environment: Option<String>,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct NotificationClaims<'a> {
     #[serde(borrow)]
     data: Option<&'a RawValue>,
     #[serde(borrow)]
     summary: Option<&'a RawValue>,
+    #[serde(borrow)]
+    app_data: Option<&'a RawValue>,
+    #[serde(borrow)]
+    external_purchase_token: Option<&'a RawValue>,
+    #[serde(borrow)]
+    unclaim_info: Option<&'a RawValue>,
 }
 
 fn parse_payload<'a, T: Deserialize<'a>>(payload: &'a [u8]) -> Result<T, AppStoreError> {

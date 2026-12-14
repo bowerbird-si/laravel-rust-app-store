@@ -10,7 +10,7 @@ use laravel_rust_app_store::{AppStoreEnvironment, AppStoreVerifier};
 use serde::Deserialize;
 
 pub const NOW: u64 = 1_800_000_000;
-pub const TRANSACTION: &str = include_str!("../../corpus/verify_jws_and_x5c/seed_01");
+pub const TRANSACTION: &str = include_str!("../corpus/verify_jws_and_x5c/seed_01");
 
 pub static VERIFIER: LazyLock<AppStoreVerifier> = LazyLock::new(|| {
     #[derive(Deserialize)]

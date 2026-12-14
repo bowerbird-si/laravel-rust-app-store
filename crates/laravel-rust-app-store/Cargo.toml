@@ -29,6 +29,9 @@ serde_json = { version = "1", features = ["raw_value"] }
 thiserror = "2"
 x509-parser = "0.18"
 
+[dev-dependencies]
+http-body = "1"
+
 [[example]]
 name = "laravel_route"
 required-features = ["laravel"]

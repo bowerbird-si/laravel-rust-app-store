@@ -1616,6 +1616,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
+ "http-body",
  "laravel-rust",
  "rustls-pki-types",
  "rustls-webpki",

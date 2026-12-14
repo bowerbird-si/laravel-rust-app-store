@@ -7,7 +7,7 @@
 - **No unverified decode path:** The crate exposes no helper to inspect JWS payloads without cryptographic verification. Payload JSON is decoded only after the `x5c` certificate chain and ES256 signature succeed.
 - **Pinned Apple Root CA - G3:** By default, `x5c[2]` must match the bundled Apple Root CA - G3 DER bytes (`APPLE_ROOT_CA_G3_DER`, SHA-256 `63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179`) and lie within its validity window.
 - **Certificate profile and path checks:** The verifier enforces `alg == "ES256"`, rejects `crit` and `b64` header parameters, requires exactly three `x5c` certificates (16 KiB DER cap each), requires Apple leaf OID `1.2.840.113635.100.6.11.1` (`cA == false`, P-256 uncompressed key) and intermediate OID `1.2.840.113635.100.6.2.1` (`cA == true`), validates the RFC 5280 one-intermediate path with `rustls-webpki`, and checks the raw 64-byte IEEE P1363 ES256 signature with `aws-lc-rs`.
-- **Nested JWS verification:** `verify_notification` and `verify_notification_at` cryptographically verify `data.signedTransactionInfo` and `data.signedRenewalInfo` when present before returning `VerifiedNotification`.
+- **Nested JWS verification and container exclusivity:** `verify_notification` and `verify_notification_at` enforce Apple's mutual-exclusivity rule across all five V2 containers (`data`, `summary`, `appData`, `externalPurchaseToken`, `unclaimInfo`), validate app identity on the present container, and cryptographically verify nested `data.signedTransactionInfo`, `data.signedRenewalInfo`, and `appData.signedAppTransactionInfo` before returning `VerifiedNotification`.
 
 ## Application Responsibilities
 

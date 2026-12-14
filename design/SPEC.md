@@ -19,7 +19,7 @@ Every verification path validates the compact JWS structure, the three-certifica
    - Validates RFC 5280 chain signatures, validity windows, and extended key usage (absent EKU or `id-kp-codeSigning` `1.3.6.1.5.5.7.3.3`) via `rustls-webpki`, enforcing a one-intermediate path (`leaf -> intermediate -> pinned root`).
    - Verifies the exact 64-byte IEEE P1363 ES256 signature over `"{header_b64}.{payload_b64}"` via `aws-lc-rs` (`ECDSA_P256_SHA256_FIXED`).
    - Validates authenticated claims: `bundleId`, `environment` (`Production` or `Sandbox`), and `appAppleId` (required by the builder for `Production`, validated when configured).
-   - `verify_notification` and `verify_notification_at` automatically verify nested `data.signedTransactionInfo` and `data.signedRenewalInfo` at the same timestamp before returning `VerifiedNotification`.
+   - `verify_notification` and `verify_notification_at` enforce mutual exclusivity across all five Apple V2 notification containers (`data`, `summary`, `appData`, `externalPurchaseToken`, `unclaimInfo`), validate each container's identity claims, and automatically verify nested `data.signedTransactionInfo`, `data.signedRenewalInfo`, and `appData.signedAppTransactionInfo` at the same timestamp before returning `VerifiedNotification`.
 
 3. **Caller-configured entitlement mapping (`ProductTierMap`, `EntitlementStatus`)**
    - Maps verified product identifiers to caller-defined tier names with optional fallback.

@@ -26,7 +26,8 @@
 
 5. **Cross-app, cross-environment, or tampered nested JWS replay**
    - *Control:* `AppStoreVerifierBuilder::build` rejects empty/control-character bundle IDs and requires a positive `app_apple_id` when configured for `AppStoreEnvironment::Production`. `AppStoreEnvironment::from_str` accepts only `"Production"` and `"Sandbox"` (rejecting `"Xcode"` and unknown values).
-   - *Control:* `verify_transaction_at` enforces `bundleId`, `environment`, and `appAppleId` (when configured and present). `verify_renewal_info_at` enforces `environment`. `verify_notification_at` requires `data` or `summary`, validates `bundleId`, `environment`, and `appAppleId` (when configured) on every present container, and automatically verifies nested `data.signedTransactionInfo` and `data.signedRenewalInfo` at the same timestamp before returning `VerifiedNotification`.
+   - *Control:* `verify_transaction_at` enforces `bundleId`, `environment`, and `appAppleId` (when configured and present). `verify_renewal_info_at` enforces `environment`. `verify_app_transaction_at` enforces `bundleId`, `receiptType`, and `appAppleId` (when configured).
+   - *Control:* `verify_notification_at` enforces Apple's mutual-exclusivity rule across all five V2 containers (`data`, `summary`, `appData`, `externalPurchaseToken`, `unclaimInfo`), rejecting payloads with zero (`MissingNotificationIdentity`) or more than one (`MultipleNotificationContainers`) container. It validates `bundleId`, `environment` (derived from `externalPurchaseId`'s `SANDBOX` prefix for `externalPurchaseToken`, rejecting empty identifiers), and `appAppleId` (when configured), and automatically verifies nested `data.signedTransactionInfo`, `data.signedRenewalInfo`, and `appData.signedAppTransactionInfo` at the same timestamp before returning `VerifiedNotification`.
 
 6. **Unbounded HTTP request body allocation and premature handler execution**
    - *Control:* `VerifyAppStoreNotification` (`crates/laravel-rust-app-store/src/middleware.rs`) reads the request body frame by frame, rejects frame errors or HTTP trailers (`400 Bad Request`), enforces `max_body_bytes` incrementally without underflow (`413 Payload Too Large`, default 64 KiB via `DEFAULT_MAX_BODY_BYTES`), parses `{"signedPayload": "..."}` via `envelope::signed_payload` (`400 Bad Request` on invalid JSON or missing/empty/duplicate field), samples the clock after body collection, and calls the inner route handler only after outer and nested verification succeeds. Verification failures return `401 Unauthorized` (or `413` on `JwsTooLarge` and `500` on `InvalidClock`) without leaking internal verification error details.
@@ -38,9 +39,9 @@
 
 The standalone `fuzz/` crate provides three libFuzzer targets backed by 18 committed synthetic corpus files (six per target in `fuzz/corpus/<target>/seed_01` through `seed_06`):
 
-- `verify_jws_and_x5c` (`fuzz/fuzz_targets/verify_jws_and_x5c.rs`): feeds arbitrary UTF-8 byte inputs into `AppStoreVerifier::verify_transaction_at` and `verify_renewal_info_at` against a synthetic pinned three-certificate test chain.
-- `verify_notification` (`fuzz/fuzz_targets/verify_notification.rs`): feeds arbitrary UTF-8 byte inputs into `AppStoreVerifier::verify_notification_at`, exercising outer notification verification, identity claim validation, and nested JWS verification.
-- `product_tier_map` (`fuzz/fuzz_targets/product_tier_map.rs`): exercises `envelope::signed_payload` on arbitrary raw bytes and `ProductTierMap` insertion, resolution, expiry, and revocation edge cases across arbitrary product strings and `i64` timestamps.
+- `verify_jws_and_x5c` (`fuzz/fuzz_targets/verify_jws_and_x5c.rs`): feeds arbitrary UTF-8 byte inputs into `AppStoreVerifier::verify_transaction_at`, `verify_renewal_info_at`, and `verify_app_transaction_at` against a synthetic pinned three-certificate test chain.
+- `verify_notification` (`fuzz/fuzz_targets/verify_notification.rs`): feeds arbitrary UTF-8 byte inputs into `AppStoreVerifier::verify_notification_at`, exercising outer notification verification, container exclusivity, identity claim validation, and nested JWS verification.
+- `product_tier_map` (`fuzz/fuzz_targets/product_tier_map.rs`): exercises `envelope::signed_payload` on arbitrary raw bytes, derives arbitrary `i64` timestamps directly from the leading raw bytes before UTF-8 decoding the remainder, and checks `ProductTierMap` insertion, resolution, expiry, and revocation edge cases.
 
 ## Application Responsibilities and Explicit Limitations
 

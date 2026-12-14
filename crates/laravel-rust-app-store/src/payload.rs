@@ -155,6 +155,9 @@ pub struct RenewalInfo {
 
 /// Outer App Store Server Notifications V2 payload.
 ///
+/// Exactly one of `data`, `summary`, `app_data`, `external_purchase_token`, or
+/// `unclaim_info` is present on a valid notification.
+///
 /// ```
 /// use laravel_rust_app_store::VerifiedNotification;
 ///
@@ -181,6 +184,131 @@ pub struct ServerNotificationV2Payload {
     pub data: Option<ServerNotificationData>,
     /// App identity and summary of a renewal-date extension, when applicable.
     pub summary: Option<ServerNotificationSummary>,
+    /// App identity and signed app transaction details, such as `RESCIND_CONSENT`.
+    pub app_data: Option<ServerNotificationAppData>,
+    /// External purchase token identity and metadata for `EXTERNAL_PURCHASE_TOKEN`.
+    pub external_purchase_token: Option<ExternalPurchaseToken>,
+    /// Group subscription unclaimed seat details for `UNCLAIM_SEATS`.
+    pub unclaim_info: Option<ServerNotificationUnclaimInfo>,
+}
+
+/// App metadata and signed app transaction details carried by `appData` notifications.
+///
+/// ```
+/// use laravel_rust_app_store::ServerNotificationAppData;
+///
+/// fn bundle(app_data: &ServerNotificationAppData) -> &str {
+///     &app_data.bundle_id
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct ServerNotificationAppData {
+    /// App bundle identifier.
+    pub bundle_id: String,
+    /// App Store signing environment.
+    pub environment: AppStoreEnvironment,
+    /// Numeric App Store application identifier.
+    pub app_apple_id: Option<i64>,
+    /// Compact JWS for the app transaction.
+    pub signed_app_transaction_info: Option<String>,
+}
+
+/// StoreKit 2 app transaction payload decoded from `signedAppTransactionInfo`.
+///
+/// Use [`AppStoreVerifier::verify_app_transaction`](crate::AppStoreVerifier::verify_app_transaction)
+/// to obtain this payload from a signed app transaction. Timestamp fields use Unix milliseconds.
+///
+/// ```
+/// use laravel_rust_app_store::{AppStoreError, AppStoreVerifier, AppTransaction};
+///
+/// fn app_tx(verifier: &AppStoreVerifier, jws: &str) -> Result<AppTransaction, AppStoreError> {
+///     verifier.verify_app_transaction(jws)
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct AppTransaction {
+    /// App bundle identifier.
+    pub bundle_id: String,
+    /// App Store receipt environment (`Production` or `Sandbox`).
+    pub receipt_type: AppStoreEnvironment,
+    /// Numeric App Store application identifier, when present.
+    pub app_apple_id: Option<i64>,
+    /// Current app version string.
+    pub application_version: Option<String>,
+    /// External version identifier.
+    pub version_external_identifier: Option<i64>,
+    /// Timestamp of the original app purchase.
+    pub original_purchase_date: Option<i64>,
+    /// App version originally purchased by the customer.
+    pub original_application_version: Option<String>,
+    /// Base64-encoded device verification value.
+    pub device_verification: Option<String>,
+    /// UUID nonce used to compute `device_verification`.
+    pub device_verification_nonce: Option<String>,
+    /// Pre-order timestamp, if the app was pre-ordered.
+    pub preorder_date: Option<i64>,
+    /// Timestamp when the App Store signed the app transaction.
+    pub receipt_creation_date: Option<i64>,
+    /// Unique identifier for the app transaction.
+    pub app_transaction_id: Option<String>,
+    /// Platform on which the app was originally purchased.
+    pub original_platform: Option<String>,
+}
+
+/// External purchase token metadata carried by `EXTERNAL_PURCHASE_TOKEN` notifications.
+///
+/// ```
+/// use laravel_rust_app_store::ExternalPurchaseToken;
+///
+/// fn bundle(token: &ExternalPurchaseToken) -> &str {
+///     &token.bundle_id
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct ExternalPurchaseToken {
+    /// Unique external purchase token identifier (prefixed with `SANDBOX` in the Sandbox environment).
+    pub external_purchase_id: String,
+    /// App bundle identifier.
+    pub bundle_id: String,
+    /// Numeric App Store application identifier.
+    pub app_apple_id: Option<i64>,
+    /// Timestamp when the system created the external purchase token.
+    pub token_creation_date: Option<i64>,
+    /// Timestamp when a custom link token expires.
+    pub token_expiration_date: Option<i64>,
+    /// External purchase token type.
+    pub token_type: Option<String>,
+}
+
+/// Unclaimed seat details carried by `UNCLAIM_SEATS` notifications.
+///
+/// ```
+/// use laravel_rust_app_store::ServerNotificationUnclaimInfo;
+///
+/// fn bundle(info: &ServerNotificationUnclaimInfo) -> &str {
+///     &info.bundle_id
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct ServerNotificationUnclaimInfo {
+    /// App bundle identifier.
+    pub bundle_id: String,
+    /// App Store signing environment.
+    pub environment: AppStoreEnvironment,
+    /// Numeric App Store application identifier.
+    pub app_apple_id: Option<i64>,
+    /// Original transaction identifier of the group subscription.
+    pub original_transaction_id: Option<String>,
+    /// Identifiers of seat claims automatically unclaimed by the App Store.
+    pub unclaim_seat_ids: Option<Vec<String>>,
 }
 
 /// App metadata and signed purchase details carried by a notification.
@@ -257,8 +385,10 @@ pub struct ServerNotificationSummary {
 pub struct VerifiedNotification {
     /// The verified outer notification payload.
     pub payload: ServerNotificationV2Payload,
-    /// The verified nested transaction, if present.
+    /// The verified nested transaction from `data.signedTransactionInfo`, if present.
     pub transaction: Option<StoreKitTransaction>,
-    /// The verified nested renewal information, if present.
+    /// The verified nested renewal information from `data.signedRenewalInfo`, if present.
     pub renewal_info: Option<RenewalInfo>,
+    /// The verified nested app transaction from `appData.signedAppTransactionInfo`, if present.
+    pub app_transaction: Option<AppTransaction>,
 }

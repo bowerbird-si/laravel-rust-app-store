@@ -20,7 +20,8 @@ pub use error::AppStoreError;
 #[cfg(feature = "laravel")]
 pub use middleware::{DEFAULT_MAX_BODY_BYTES, VerifyAppStoreNotification, verified_notification};
 pub use payload::{
-    AppStoreEnvironment, RenewalInfo, ServerNotificationData, ServerNotificationSummary,
+    AppStoreEnvironment, AppTransaction, ExternalPurchaseToken, RenewalInfo, ServerNotificationAppData,
+    ServerNotificationData, ServerNotificationSummary, ServerNotificationUnclaimInfo,
     ServerNotificationV2Payload, StoreKitTransaction, VerifiedNotification,
 };
 pub use tiers::{EntitlementStatus, ProductTierMap};

@@ -590,6 +590,7 @@ fn validates_notification_data_and_summary_claims() {
         ("environment", Value::Null, Error::MissingEnvironment),
     ] {
         let mut note = note.clone();
+        note["summary"] = Value::Null;
         note["data"] = json!({"bundleId": BUNDLE, "environment": "Production", "appAppleId": APPLE_ID});
         note["data"][field] = value;
         assert_eq!(
@@ -603,6 +604,221 @@ fn validates_notification_data_and_summary_claims() {
     assert_eq!(
         verifier.verify_notification_at(&chain.sign(&note).unwrap(), NOW),
         Err(Error::InvalidPayload)
+    );
+}
+
+#[test]
+fn validates_all_five_mutually_exclusive_notification_containers() {
+    let chain = chain();
+    let sandbox = chain.verifier().unwrap();
+    let production = AppStoreVerifier::builder(Production, BUNDLE)
+        .with_root_certificates_der(vec![chain.root.clone()])
+        .with_app_apple_id(APPLE_ID)
+        .build()
+        .unwrap();
+
+    // Reject multiple mutually exclusive containers even when claims match.
+    let mut both_data_and_summary = notification(None, None);
+    both_data_and_summary["summary"] = json!({
+        "bundleId": BUNDLE,
+        "environment": "Sandbox",
+        "succeededCount": 1
+    });
+    assert_eq!(
+        sandbox.verify_notification_at(&chain.sign(&both_data_and_summary).unwrap(), NOW),
+        Err(Error::MultipleNotificationContainers)
+    );
+
+    let mut data_and_app_data = notification(None, None);
+    data_and_app_data["appData"] = json!({
+        "bundleId": BUNDLE,
+        "environment": "Sandbox"
+    });
+    assert_eq!(
+        sandbox.verify_notification_at(&chain.sign(&data_and_app_data).unwrap(), NOW),
+        Err(Error::MultipleNotificationContainers)
+    );
+
+    let mut summary_and_unclaim = json!({
+        "notificationType": "UNCLAIM_SEATS",
+        "notificationUUID": "00000000-0000-4000-8000-000000000002",
+        "summary": { "bundleId": BUNDLE, "environment": "Sandbox" },
+        "unclaimInfo": { "bundleId": BUNDLE, "environment": "Sandbox" }
+    });
+    assert_eq!(
+        sandbox.verify_notification_at(&chain.sign(&summary_and_unclaim).unwrap(), NOW),
+        Err(Error::MultipleNotificationContainers)
+    );
+    summary_and_unclaim["summary"] = Value::Null;
+    summary_and_unclaim["externalPurchaseToken"] = json!({
+        "externalPurchaseId": "SANDBOX_token_001",
+        "bundleId": BUNDLE
+    });
+    assert_eq!(
+        sandbox.verify_notification_at(&chain.sign(&summary_and_unclaim).unwrap(), NOW),
+        Err(Error::MultipleNotificationContainers)
+    );
+
+    // 1. appData with valid and invalid nested signedAppTransactionInfo.
+    let app_tx_payload = json!({
+        "bundleId": BUNDLE,
+        "receiptType": "Production",
+        "appAppleId": APPLE_ID,
+        "applicationVersion": "2.1.0",
+        "originalApplicationVersion": "1.0.0",
+        "appTransactionId": "app-tx-100"
+    });
+    let signed_app_tx = chain.sign(&app_tx_payload).unwrap();
+    let verified_app_tx = production.verify_app_transaction_at(&signed_app_tx, NOW).unwrap();
+    assert_eq!(verified_app_tx.bundle_id, BUNDLE);
+    assert_eq!(verified_app_tx.receipt_type, Production);
+    assert_eq!(verified_app_tx.app_apple_id, Some(APPLE_ID));
+    assert_eq!(verified_app_tx.app_transaction_id.as_deref(), Some("app-tx-100"));
+
+    let app_data_note = json!({
+        "notificationType": "RESCIND_CONSENT",
+        "notificationUUID": "00000000-0000-4000-8000-000000000003",
+        "appData": {
+            "bundleId": BUNDLE,
+            "environment": "Production",
+            "appAppleId": APPLE_ID,
+            "signedAppTransactionInfo": signed_app_tx
+        }
+    });
+    let verified = production
+        .verify_notification_at(&chain.sign(&app_data_note).unwrap(), NOW)
+        .unwrap();
+    assert!(verified.payload.app_data.is_some());
+    assert_eq!(
+        verified
+            .app_transaction
+            .as_ref()
+            .unwrap()
+            .app_transaction_id
+            .as_deref(),
+        Some("app-tx-100")
+    );
+
+    let bad_app_tx = tamper_signature(&signed_app_tx).unwrap();
+    let bad_app_data_note = json!({
+        "notificationType": "RESCIND_CONSENT",
+        "notificationUUID": "00000000-0000-4000-8000-000000000004",
+        "appData": {
+            "bundleId": BUNDLE,
+            "environment": "Production",
+            "appAppleId": APPLE_ID,
+            "signedAppTransactionInfo": bad_app_tx
+        }
+    });
+    assert_eq!(
+        production.verify_notification_at(&chain.sign(&bad_app_data_note).unwrap(), NOW),
+        Err(Error::InvalidSignature)
+    );
+
+    let mut wrong_env_app_tx = app_tx_payload.clone();
+    wrong_env_app_tx["receiptType"] = json!("Sandbox");
+    let wrong_env_app_data_note = json!({
+        "notificationType": "RESCIND_CONSENT",
+        "notificationUUID": "00000000-0000-4000-8000-000000000005",
+        "appData": {
+            "bundleId": BUNDLE,
+            "environment": "Production",
+            "appAppleId": APPLE_ID,
+            "signedAppTransactionInfo": chain.sign(&wrong_env_app_tx).unwrap()
+        }
+    });
+    assert_eq!(
+        production.verify_notification_at(&chain.sign(&wrong_env_app_data_note).unwrap(), NOW),
+        Err(Error::EnvironmentMismatch)
+    );
+
+    // 2. externalPurchaseToken: SANDBOX prefix maps to Sandbox, otherwise Production.
+    let sandbox_ext_note = json!({
+        "notificationType": "EXTERNAL_PURCHASE_TOKEN",
+        "subtype": "UNREPORTED",
+        "notificationUUID": "00000000-0000-4000-8000-000000000006",
+        "externalPurchaseToken": {
+            "externalPurchaseId": "SANDBOX_ext_001",
+            "bundleId": BUNDLE,
+            "appAppleId": APPLE_ID,
+            "tokenCreationDate": NOW_MS
+        }
+    });
+    let signed_sandbox_ext = chain.sign(&sandbox_ext_note).unwrap();
+    let verified_ext = sandbox.verify_notification_at(&signed_sandbox_ext, NOW).unwrap();
+    assert_eq!(
+        verified_ext
+            .payload
+            .external_purchase_token
+            .as_ref()
+            .unwrap()
+            .external_purchase_id,
+        "SANDBOX_ext_001"
+    );
+    assert_eq!(
+        production.verify_notification_at(&signed_sandbox_ext, NOW),
+        Err(Error::EnvironmentMismatch)
+    );
+
+    let prod_ext_note = json!({
+        "notificationType": "EXTERNAL_PURCHASE_TOKEN",
+        "subtype": "UNREPORTED",
+        "notificationUUID": "00000000-0000-4000-8000-000000000007",
+        "externalPurchaseToken": {
+            "externalPurchaseId": "prod_ext_001",
+            "bundleId": BUNDLE,
+            "appAppleId": APPLE_ID,
+            "tokenCreationDate": NOW_MS
+        }
+    });
+    let signed_prod_ext = chain.sign(&prod_ext_note).unwrap();
+    assert!(production.verify_notification_at(&signed_prod_ext, NOW).is_ok());
+    assert_eq!(
+        sandbox.verify_notification_at(&signed_prod_ext, NOW),
+        Err(Error::EnvironmentMismatch)
+    );
+
+    let empty_ext_note = json!({
+        "notificationType": "EXTERNAL_PURCHASE_TOKEN",
+        "notificationUUID": "00000000-0000-4000-8000-000000000008",
+        "externalPurchaseToken": {
+            "externalPurchaseId": "",
+            "bundleId": BUNDLE,
+            "appAppleId": APPLE_ID
+        }
+    });
+    assert_eq!(
+        production.verify_notification_at(&chain.sign(&empty_ext_note).unwrap(), NOW),
+        Err(Error::InvalidPayload)
+    );
+
+    // 3. unclaimInfo: validates bundleId, environment, and appAppleId.
+    let unclaim_note = json!({
+        "notificationType": "UNCLAIM_SEATS",
+        "notificationUUID": "00000000-0000-4000-8000-000000000009",
+        "unclaimInfo": {
+            "bundleId": BUNDLE,
+            "environment": "Production",
+            "appAppleId": APPLE_ID,
+            "originalTransactionId": "10001",
+            "unclaimSeatIds": ["seat-1", "seat-2"]
+        }
+    });
+    let signed_unclaim = chain.sign(&unclaim_note).unwrap();
+    let verified_unclaim = production.verify_notification_at(&signed_unclaim, NOW).unwrap();
+    assert_eq!(
+        verified_unclaim
+            .payload
+            .unclaim_info
+            .as_ref()
+            .unwrap()
+            .unclaim_seat_ids
+            .as_deref(),
+        Some(&["seat-1".to_owned(), "seat-2".to_owned()][..])
+    );
+    assert_eq!(
+        sandbox.verify_notification_at(&signed_unclaim, NOW),
+        Err(Error::EnvironmentMismatch)
     );
 }
 
