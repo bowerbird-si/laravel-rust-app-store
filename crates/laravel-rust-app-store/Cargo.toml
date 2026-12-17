@@ -21,7 +21,7 @@ laravel = ["dep:laravel-rust"]
 [dependencies]
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.22"
-laravel-rust = { version = "0.3", default-features = false, optional = true }
+laravel-rust = { version = "0.4", default-features = false, optional = true }
 rustls-pki-types = { version = "1", default-features = false, features = ["alloc"] }
 rustls-webpki = { version = "0.103", default-features = false, features = ["alloc", "aws-lc-rs"] }
 serde = { version = "1", features = ["derive"] }

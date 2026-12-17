@@ -12,7 +12,7 @@ Community package, not affiliated with Laravel.
 - **Automatic nested JWS verification (`VerifiedNotification`)**: `verify_notification` and `verify_notification_at` cryptographically authenticate both the outer notification and any nested `signedTransactionInfo` and `signedRenewalInfo` payloads.
 - **Strict identity checks**: validates `bundleId`, `environment` (`Production` or `Sandbox`), and `appAppleId` (required for `Production`).
 - **Caller-configured entitlement tiers (`ProductTierMap`, `EntitlementStatus`)**: maps verified product identifiers to application tiers while accounting for revocation and expiry.
-- **Laravel for Rust 0.3 route middleware (`VerifyAppStoreNotification`)**: streams and bounds incoming JSON notification bodies incrementally, rejects malformed or unverified requests before invoking the handler, and attaches `VerifiedNotification` to request extensions. Disable default features (`default-features = false`) for framework-free usage.
+- **Laravel for Rust 0.4 route middleware (`VerifyAppStoreNotification`)**: streams and bounds incoming JSON notification bodies incrementally, rejects malformed or unverified requests before invoking the handler, and attaches `VerifiedNotification` to request extensions. Disable default features (`default-features = false`) for framework-free usage.
 
 ## Documentation
 

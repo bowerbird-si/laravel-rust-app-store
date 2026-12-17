@@ -14,7 +14,7 @@ Every verification path checks the compact JWS structure, three-certificate `x5c
 
 ```toml
 [dependencies]
-laravel-rust-app-store = "0.1"
+laravel-rust-app-store = "0.2"
 ```
 
 ```rust
@@ -66,7 +66,7 @@ For framework-free usage without `laravel-rust`:
 
 ```toml
 [dependencies]
-laravel-rust-app-store = { version = "0.1", default-features = false }
+laravel-rust-app-store = { version = "0.2", default-features = false }
 ```
 
 ## Documentation
@@ -82,7 +82,7 @@ laravel-rust-app-store = { version = "0.1", default-features = false }
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-app-store` | `laravel-rust` 0.3 | 0.3.0 | 0.3.0 | 1.99 |
+| `laravel-rust-app-store` | `laravel-rust` 0.4 | 0.4.0 | 0.4.0 | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
@@ -90,6 +90,9 @@ laravel-rust-app-store = { version = "0.1", default-features = false }
 <!-- /kit:counts -->
 
 <!-- kit:related -->
+## Related packages
+
+- [`laravel-go-app-store`](https://github.com/bowerbird-si/laravel-go-app-store): the Go version of this package.
 <!-- /kit:related -->
 
 ## Contributing
