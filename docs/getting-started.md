@@ -3,7 +3,7 @@
 ## Requirements
 
 - Rust **1.99** or newer (edition 2024)
-- Laravel for Rust **0.3** (enabled by default via the `laravel` feature; disable with `default-features = false` for standalone use)
+- Laravel for Rust **0.5** (enabled by default via the `laravel` feature; disable with `default-features = false` for standalone use)
 
 ## Installation
 

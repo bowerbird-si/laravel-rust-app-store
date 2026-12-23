@@ -11,7 +11,7 @@ title = "Verify-Before-Decode ES256"
 text = "Checks raw 64-byte IEEE P1363 ES256 signatures via aws-lc-rs and automatically verifies nested signedTransactionInfo and signedRenewalInfo payloads with zero unverified decode fallback."
 
 [[feature]]
-title = "Laravel 0.3 Route Middleware"
+title = "Laravel 0.5 Route Middleware"
 text = "VerifyAppStoreNotification bounds streamed JSON request bodies incrementally, rejects tampered or mismatched deliveries before your handler runs, and attaches VerifiedNotification to request extensions."
 
 [[feature]]
