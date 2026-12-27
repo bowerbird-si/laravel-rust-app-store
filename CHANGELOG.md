@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
+Requires `laravel-rust` 0.7 (was 0.5).
+
+### Changed
+
+- **Breaking:** requires `laravel-rust` 0.7 (was 0.5).
+
+### Migration from 0.3
+Update both dependencies if you use the Laravel adapter.
+Before:
+
+```toml
+[dependencies]
+laravel-rust = "0.5"
+laravel-rust-app-store = "0.3"
+```
+
+After:
+
+```toml
+[dependencies]
+laravel-rust = "0.7"
+laravel-rust-app-store = "0.4"
+```
+
 ## [0.3.0] - 2026-12-23
 
 Requires `laravel-rust` 0.5 (was 0.4).

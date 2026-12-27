@@ -14,7 +14,7 @@ Every verification path checks the compact JWS structure, three-certificate `x5c
 
 ```toml
 [dependencies]
-laravel-rust-app-store = "0.3"
+laravel-rust-app-store = "0.4"
 ```
 
 ```rust
@@ -66,12 +66,12 @@ For framework-free usage without `laravel-rust`:
 
 ```toml
 [dependencies]
-laravel-rust-app-store = { version = "0.3", default-features = false }
+laravel-rust-app-store = { version = "0.4", default-features = false }
 ```
 
 ## Documentation
 
-- [Getting Started](https://github.com/bowerbird-si/laravel-rust-app-store/blob/main/docs/getting-started.md) — installation, production verifier configuration, and Laravel for Rust 0.5 route wiring
+- [Getting Started](https://github.com/bowerbird-si/laravel-rust-app-store/blob/main/docs/getting-started.md) — installation, production verifier configuration, and Laravel for Rust 0.7 route wiring
 - [Cookbook](https://github.com/bowerbird-si/laravel-rust-app-store/blob/main/docs/cookbook.md) — StoreKit 2 transactions, historical timestamp verification, custom roots, and `ProductTierMap`
 - [Security](https://github.com/bowerbird-si/laravel-rust-app-store/blob/main/docs/security.md) — pinned Apple Root CA - G3, offline validation scope, replay deduplication, and `SpoofMethods`
 - [Threat Model](https://github.com/bowerbird-si/laravel-rust-app-store/blob/main/design/threat-model.md) — assets, controls, and fuzzing targets
@@ -82,7 +82,7 @@ laravel-rust-app-store = { version = "0.3", default-features = false }
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-app-store` | `laravel-rust` 0.5 | 0.5.0 | 0.5.0 | 1.99 |
+| `laravel-rust-app-store` | `laravel-rust` 0.7 | 0.7.0 | 0.7.0 | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
